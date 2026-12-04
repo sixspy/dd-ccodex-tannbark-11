@@ -13,20 +13,24 @@ from pydantic import BaseModel, Field
 from backend import (
     bath_temp_stub,
     bin_flow,
+    colorlib_flow,
     cut_ship_flow,
     domain_ref,
+    fastness_flow,
     gauge_flow,
+    grade_flow,
     hide_flow,
     identity,
     liquor_seal_flow,
     mutex,
+    overview_flow,
     ph_stub,
     pickle_flow,
     policy,
     store,
     tan_batch_flow,
 )
-from backend.store import bootstrap
+from backend.store import bootstrap, connect as open_db
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
@@ -145,6 +149,29 @@ class CutOrderBody(BaseModel):
     ship_to: str = ""
 
 
+class FastnessReportBody(BaseModel):
+    report_no: str
+    batch_id: int
+    sample_no: str
+    color_code: str = ""
+    note: str = ""
+
+
+class FastnessItemBody(BaseModel):
+    item_code: str
+    grade_value: float
+    measured_at: str = ""
+
+
+class FastnessIssueBody(BaseModel):
+    note: str = ""
+
+
+class GradeLabelBody(BaseModel):
+    report_no: str
+    note: str = ""
+
+
 @app.get("/api/health")
 def health():
     s = store.stats(conn())
@@ -163,7 +190,9 @@ def meta():
         "invariants": [
             "未封存鞣液配方禁止开正式鞣制结批",
             "未合格厚度检禁止裁样发运扣面积",
+            "色牢度报告未出禁贴正式等级签（tannbark-11 甲路径事务闸，争用键：报告贴签锁）",
         ],
+        "tb_f11": {"ticket": "tannbark-11", "chosen_path": "甲", "lock_key": "报告贴签锁"},
         "stats": store.stats(conn()),
     }
 
@@ -194,7 +223,7 @@ def me(authorization: str | None = Header(None), x_token: str | None = Header(No
 @app.get("/api/dashboard")
 def dashboard(authorization: str | None = Header(None), x_token: str | None = Header(None)):
     _user(authorization, x_token)
-    return {"ok": True, "data": store.stats(conn())}
+    return {"ok": True, "data": overview_flow.overview(conn())}
 
 
 @app.get("/api/hides/species")
@@ -487,6 +516,133 @@ def api_temp_stub(authorization: str | None = Header(None), x_token: str | None 
 def api_locks(authorization: str | None = Header(None), x_token: str | None = Header(None)):
     _user(authorization, x_token)
     return {"ok": True, "items": mutex.list_locks(conn())}
+
+
+# ---------------------------------------------------------------------------
+# tannbark-11 · 色牢度报告服务 / 等级签服务 / 色库（甲路径：事务齐套闸）
+# 写路由使用每请求独立连接，使并发双请求落在真实 SQLite 文件锁与
+# 「报告贴签锁」具名锁上；认证仍走全局会话连接。
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/colorlib")
+def api_colorlib(authorization: str | None = Header(None), x_token: str | None = Header(None)):
+    _user(authorization, x_token)
+    return {"ok": True, **colorlib_flow.list_library()}
+
+
+@app.get("/api/fastness/reports")
+def api_fastness_reports(
+    authorization: str | None = Header(None), x_token: str | None = Header(None)
+):
+    _user(authorization, x_token)
+    db = open_db()
+    try:
+        return {"ok": True, "items": fastness_flow.list_reports(db)}
+    finally:
+        db.close()
+
+
+@app.post("/api/fastness/reports")
+def api_fastness_report_create(
+    body: FastnessReportBody,
+    authorization: str | None = Header(None),
+    x_token: str | None = Header(None),
+):
+    user = _user(authorization, x_token, write=True)
+    db = open_db()
+    try:
+        item = fastness_flow.create_report(db, user, **body.model_dump())
+        return {"ok": True, "item": item}
+    finally:
+        db.close()
+
+
+@app.get("/api/fastness/reports/{report_no}")
+def api_fastness_report_detail(
+    report_no: str,
+    authorization: str | None = Header(None),
+    x_token: str | None = Header(None),
+):
+    _user(authorization, x_token)
+    db = open_db()
+    try:
+        return {"ok": True, **fastness_flow.report_detail(db, report_no)}
+    finally:
+        db.close()
+
+
+@app.post("/api/fastness/reports/{report_no}/items")
+def api_fastness_report_item(
+    report_no: str,
+    body: FastnessItemBody,
+    authorization: str | None = Header(None),
+    x_token: str | None = Header(None),
+):
+    user = _user(authorization, x_token, write=True)
+    db = open_db()
+    try:
+        item = fastness_flow.add_item(db, user, report_no=report_no, **body.model_dump())
+        return {"ok": True, "item": item}
+    finally:
+        db.close()
+
+
+@app.post("/api/fastness/reports/{report_no}/issue")
+def api_fastness_report_issue(
+    report_no: str,
+    body: FastnessIssueBody,
+    authorization: str | None = Header(None),
+    x_token: str | None = Header(None),
+):
+    user = _user(authorization, x_token, write=True)
+    db = open_db()
+    try:
+        item = fastness_flow.issue_report(db, user, report_no=report_no, note=body.note)
+        return {"ok": True, "item": item}
+    finally:
+        db.close()
+
+
+@app.get("/api/grade/board")
+def api_grade_board(
+    authorization: str | None = Header(None), x_token: str | None = Header(None)
+):
+    _user(authorization, x_token)
+    db = open_db()
+    try:
+        return {"ok": True, "items": grade_flow.grade_board(db)}
+    finally:
+        db.close()
+
+
+@app.get("/api/grade/labels")
+def api_grade_labels(
+    authorization: str | None = Header(None), x_token: str | None = Header(None)
+):
+    _user(authorization, x_token)
+    db = open_db()
+    try:
+        return {"ok": True, "items": grade_flow.list_labels(db)}
+    finally:
+        db.close()
+
+
+@app.post("/api/grade/labels")
+def api_grade_label_attach(
+    body: GradeLabelBody,
+    authorization: str | None = Header(None),
+    x_token: str | None = Header(None),
+):
+    user = _user(authorization, x_token, write=True)
+    db = open_db()
+    try:
+        item = grade_flow.attach_official_label(
+            db, user, report_no=body.report_no, note=body.note
+        )
+        return {"ok": True, "item": item}
+    finally:
+        db.close()
 
 
 @app.get("/api/handbook")

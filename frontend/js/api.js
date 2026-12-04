@@ -72,5 +72,26 @@ const BarkApi = (() => {
     stubsTemp: (vatCode) =>
       req("/api/stubs/bath-temp" + (vatCode ? `?vat_code=${encodeURIComponent(vatCode)}` : "")),
     handbook: () => req("/api/handbook"),
+    // tannbark-11 · 色牢度报告 / 正式等级签 / 色库
+    colorLib: () => req("/api/colorlib"),
+    fastnessReports: () => req("/api/fastness/reports"),
+    fastnessReportCreate: (body) =>
+      req("/api/fastness/reports", { method: "POST", body: JSON.stringify(body) }),
+    fastnessReportDetail: (reportNo) =>
+      req(`/api/fastness/reports/${encodeURIComponent(reportNo)}`),
+    fastnessItemAdd: (reportNo, body) =>
+      req(`/api/fastness/reports/${encodeURIComponent(reportNo)}/items`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    fastnessIssue: (reportNo, body = {}) =>
+      req(`/api/fastness/reports/${encodeURIComponent(reportNo)}/issue`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    gradeBoard: () => req("/api/grade/board"),
+    gradeLabels: () => req("/api/grade/labels"),
+    gradeAttach: (body) =>
+      req("/api/grade/labels", { method: "POST", body: JSON.stringify(body) }),
   };
 })();

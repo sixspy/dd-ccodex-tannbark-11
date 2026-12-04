@@ -110,7 +110,60 @@ def handbook() -> dict[str, Any]:
         "vat_temps": VAT_TEMP_PROFILE,
         "thickness_uses": THICKNESS_BY_USE,
         "customers": CUSTOMER_SEGMENTS,
+        "tb_f11": TB_F11_HANDOVER,
     }
+
+
+# tannbark-11 交接簿专抄：事故「无报告却贴等级签」与争用键「报告贴签锁」。
+# 落库口径择甲（事务齐套闸）；乙（影子等级匣）仅作对照栏留档，不接线、不并用。
+TB_F11_HANDOVER: dict[str, Any] = {
+    "ticket": "tannbark-11",
+    "title": "接班交接专抄 · 色牢度报告未出禁贴正式等级签",
+    "incident": "无报告却贴等级签：子班色牢度报告尚未出具，鞣槽交接簿上却已贴正式等级签。",
+    "main_chain": "色牢度报告未出禁贴正式等级签",
+    "lock_key": "报告贴签锁",
+    "chosen_path": "甲",
+    "rule": "报告齐套闸与正式等级签写入捆进同一数据库事务；闸失败则正式区 grade_labels 不增行。",
+    "label_pk_rule": "等级签主键必须等于已出报告号（grade_labels.report_no PRIMARY KEY），禁预贴、禁孤儿签。",
+    "columns": [
+        {
+            "col": "甲 · 事务齐套闸（本班采用）",
+            "path": "甲",
+            "mechanism": "报告齐套闸（六项色牢度齐套达标才签发报告）与正式等级签 INSERT 同一事务；"
+                         "失败回滚，正式区不增行；贴签关键区另取「报告贴签锁」。",
+            "symptom_guard": "甲症状「无报告仍增正式等级签」由 tests/tb_f11_fastness.py 分栏断言。",
+            "command": "LABEL_OFFICIAL",
+            "endpoint": "POST /api/grade/labels（body: report_no）",
+        },
+        {
+            "col": "乙 · 影子等级匣原子迁入（对照留档·未启用）",
+            "path": "乙",
+            "mechanism": "先写入影子等级匣，正式等级栏升正前保持原样，随后服务端原子迁入。",
+            "symptom_guard": "乙症状「等级页把无报告刷成可贴假绿」由 tests/tb_f11_mirage_grade.py 分栏断言；"
+                             "本班择甲，影子匣写入口不注册、不两路并用。",
+            "command": "GRADE_SHADOW_BOX",
+            "endpoint": "未接线（仅交接簿对照口令留档）",
+        },
+    ],
+    "commands": [
+        {"口令": "FASTNESS_GATE", "含义": "报告齐套闸：六项必测色牢度项齐全且逐项达标，报告方可签发为「已出」",
+         "落点": "POST /api/fastness/reports/{report_no}/issue"},
+        {"口令": "LABEL_OFFICIAL", "含义": "正式等级签（甲路径）：闸口通过后事务内写入，主键=已出报告号",
+         "落点": "POST /api/grade/labels"},
+        {"口令": "GRADE_SHADOW_BOX", "含义": "影子等级匣（乙路径口令，仅对照留档，本班禁用）",
+         "落点": "未启用"},
+        {"口令": "报告贴签锁", "含义": "贴签争用键：named_mutex_locks 具名互斥，并发双请求恰一成",
+         "落点": "backend/mutex.py acquire_key / race_tb_f11_grade.py"},
+    ],
+    "verify_order": "页序按报告页起手（色牢度报告）→ 再核等级页 → 色库页 → 总览页 → 登录页。",
+    "evidence": [
+        "tests/tb_f11_fastness.py（甲·落库事务边界，10 测）",
+        "tests/tb_f11_mirage_grade.py（乙症状分栏·等级页假绿，9 测）",
+        "tests/tb_f11_race_grade.py（报告贴签锁双成须红，5 测）",
+        "race_tb_f11_grade.py（并发双请求脚本，恰一成裁决）",
+        "evidence/tb_f11_red.log（先红留证）/ evidence/tb_f11_green.log（转绿留证）",
+    ],
+}
 
 
 LONG_GLOSSARY: list[dict[str, str]] = [

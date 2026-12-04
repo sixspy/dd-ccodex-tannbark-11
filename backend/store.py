@@ -23,6 +23,7 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(p), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 5000")
     return conn
 
 
@@ -219,6 +220,54 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE TABLE IF NOT EXISTS meta_flags (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+-- tannbark-11 · 色牢度报告（报告号为业务主键，签发后即「报告已出」）
+CREATE TABLE IF NOT EXISTS fastness_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  report_no TEXT NOT NULL UNIQUE,
+  batch_id INTEGER NOT NULL REFERENCES tan_batches(id),
+  sample_no TEXT NOT NULL DEFAULT '',
+  color_code TEXT NOT NULL DEFAULT '',
+  concluded_grade TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '草稿',
+  complete INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL DEFAULT '',
+  issued_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  issued_at TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT ''
+);
+
+-- tannbark-11 · 色牢度检测项（齐套闸的逐项依据）
+CREATE TABLE IF NOT EXISTS fastness_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  report_no TEXT NOT NULL REFERENCES fastness_reports(report_no),
+  item_code TEXT NOT NULL,
+  item_name TEXT NOT NULL DEFAULT '',
+  grade_value REAL NOT NULL,
+  pass_flag INTEGER NOT NULL DEFAULT 0,
+  measured_at TEXT NOT NULL DEFAULT '',
+  UNIQUE(report_no, item_code)
+);
+
+-- tannbark-11 · 正式等级签：主键必须等于已出报告号，禁预贴、禁孤儿签
+CREATE TABLE IF NOT EXISTS grade_labels (
+  report_no TEXT PRIMARY KEY REFERENCES fastness_reports(report_no),
+  batch_id INTEGER NOT NULL REFERENCES tan_batches(id),
+  grade_level TEXT NOT NULL,
+  label_state TEXT NOT NULL DEFAULT '正式',
+  attached_by TEXT NOT NULL DEFAULT '',
+  attached_at TEXT NOT NULL,
+  lock_key TEXT NOT NULL DEFAULT '报告贴签锁',
+  note TEXT NOT NULL DEFAULT ''
+);
+
+-- tannbark-11 · 具名争用锁（争用键「报告贴签锁」）
+CREATE TABLE IF NOT EXISTS named_mutex_locks (
+  lock_key TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  acquired_at TEXT NOT NULL
 );
 """
 

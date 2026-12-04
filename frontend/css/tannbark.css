@@ -272,10 +272,68 @@ input, select, textarea {
   line-height: 1.6;
 }
 
+/* tannbark-11 · 闸口原因与甲乙对照栏 */
+.gate-reason {
+  font-size: 0.74rem;
+  color: var(--olive-bright);
+  line-height: 1.5;
+  margin-top: 4px;
+  max-width: 300px;
+}
+
+.gate-note {
+  font-size: 0.78rem;
+  color: var(--olive);
+  line-height: 1.7;
+  margin: 10px 0 0;
+}
+
+.gate-note code,
+.compare-col code,
+table.data code {
+  background: rgba(42, 34, 24, 0.8);
+  border: 1px solid var(--olive);
+  border-radius: 2px;
+  padding: 1px 5px;
+  color: var(--accent);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.compare-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.compare-col {
+  border: 1px dashed var(--olive);
+  border-radius: 3px;
+  padding: 12px 14px;
+  background: rgba(42, 34, 24, 0.45);
+  font-size: 0.82rem;
+  line-height: 1.7;
+}
+
+.compare-col.chosen {
+  border: 1px solid var(--accent);
+  background: rgba(196, 165, 116, 0.1);
+}
+
+.compare-col h4 {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 0.92rem;
+  font-weight: normal;
+}
+
+.compare-col p { margin: 6px 0; }
+
 @media (max-width: 900px) {
   .shell { flex-direction: column; }
   .step-rail { width: 100%; }
   .step-rail nav { display: flex; flex-wrap: wrap; }
   .step-rail nav button { width: auto; flex: 1 1 40%; }
   .glossary-list { column-count: 1; }
+  .compare-cols { grid-template-columns: 1fr; }
 }
